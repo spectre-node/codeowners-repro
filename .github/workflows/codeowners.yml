@@ -56,7 +56,9 @@ jobs:
         run: |
           set -x
           # gh api user fails with 403 in this context; extract login safely or fallback
-          bot_login=$(gh api user --jq '.login // empty' 2>/dev/null)
+          # 403 error JSON goes to stdout, so check exit code first
+          bot_login=""
+          gh api user --jq .login > /tmp/bot_login.txt 2>/dev/null && bot_login=$(cat /tmp/bot_login.txt) || true
           if [ -z "${bot_login}" ]; then bot_login="github-actions[bot]"; fi
           echo "bot_login=${bot_login}  satisfied=${SATISFIED}  checked_sha=${CHECKED_SHA}"
           # Test basic API access first
