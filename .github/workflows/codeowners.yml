@@ -1,12 +1,10 @@
 name: "Code Owners"
 
-# Faithful reproduction of the cloudflare/workers-sdk gate (adapted to a single
-# account: GITHUB_TOKEN is the "bot"). pull_request_target runs from the base ref;
-# the workers-sdk gate itself uses pull_request_target, but this public repo's
-# policy restricts pull_request_target, so we run the equivalent gate under
-# pull_request (same core logic: checkout base + fetch PR head + gate review).
+# Faithful reproduction of the cloudflare/workers-sdk gate.
+# pull_request_target runs from the base ref (main), so GITHUB_TOKEN acts as the
+# base repo's bot (separate from PR author). This matches workers-sdk exactly.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, edited, reopened, synchronize, ready_for_review]
 
 permissions:
@@ -28,13 +26,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: "Fetch PR Head (for diff computation)"
+      - name: "Set CHECKED_SHA from PR head"
         id: head
         run: |
-          git fetch origin +refs/pull/${{ github.event.pull_request.number }}/head
-          echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
-        env:
-          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          echo "sha=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
 
       - name: "Codeowners Plus"
         id: codeowners
