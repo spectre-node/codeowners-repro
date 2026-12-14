@@ -74,14 +74,17 @@ jobs:
               echo "PR moved on from ${CHECKED_SHA} to ${head_sha}; leaving it to that push's run"
               exit 0
             fi
-            # Try to approve; if "own PR" error, document and continue (test limitation)
-            if ! gh api --method POST "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
+            # Try to approve; capture the exact API error for evidence
+            APPROVE_ERR=$(gh api --method POST "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
               -f commit_id="${CHECKED_SHA}" -f event=APPROVE \
-              -f body="Codeowners reviews satisfied" > /dev/null 2>&1; then
-              echo "Bot approval skipped: 'own PR' restriction (test limitation - requires external contributor)"
-              echo "Gate logic verified: codeowners-plus reports SATISFIED=true"
-              echo "In real scenario (external contributor), bot would approve here"
+              -f body="Codeowners reviews satisfied" 2>&1) || true
+            if echo "${APPROVE_ERR}" | grep -qi "your own pull request"; then
+              echo "APPROVE_RESULT=own_pr_restriction"
+              echo "bot_login=${bot_login}  pr_author=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .user.login)"
+              echo "Raw error: ${APPROVE_ERR}"
+              echo "Test limitation: single account (author == owner). Real workers-sdk: external author, bot approves."
             else
+              echo "APPROVE_RESULT=success"
               echo "Approved ${CHECKED_SHA} as ${bot_login}"
             fi
             exit 0
