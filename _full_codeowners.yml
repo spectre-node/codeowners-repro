@@ -1,0 +1,78 @@
+name: "Code Owners"
+
+# Faithful reproduction of the cloudflare/workers-sdk gate (adapted to a single
+# account: GITHUB_TOKEN is the "bot"). pull_request_target runs from the base ref.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  codeowners:
+    name: "Run Codeowners Plus"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Debug marker (job started)"
+        run: echo "job-started event=${{ github.event_name }}"
+
+      - name: "Checkout Base Branch"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: "Fetch PR Head (for diff computation)"
+        id: head
+        run: |
+          git fetch origin +refs/pull/${{ github.event.pull_request.number }}/head
+          echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+
+      - name: "Codeowners Plus"
+        id: codeowners
+        uses: multimediallc/codeowners-plus@ff02aa993a92e8efe01642916d0877beb9439e9f # v1.9.0
+        with:
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+          pr: "${{ github.event.pull_request.number }}"
+          verbose: true
+
+      # Same shape as workers-sdk "Sync Approver Review".
+      - name: "Sync Approver Review"
+        if: ${{ steps.codeowners.outcome == 'success' }}
+        env:
+          GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SATISFIED: ${{ fromJSON(steps.codeowners.outputs.data).success }}
+          CHECKED_SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          bot_login=$(gh api user --jq .login 2>/dev/null || echo "github-actions[bot]")
+          echo "bot_login=${bot_login}  satisfied=${SATISFIED}  checked_sha=${CHECKED_SHA}"
+          review_ids=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
+            --jq ".[] | select(.state == \"APPROVED\" and .user.login == \"${bot_login}\") | .id")
+          if [ "${SATISFIED}" = "true" ]; then
+            if [ -n "${review_ids}" ]; then
+              echo "${bot_login} has already approved"     # <-- workers-sdk: no commit_id vs CHECKED_SHA check
+              exit 0
+            fi
+            head_sha=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq .head.sha)
+            if [ "${head_sha}" != "${CHECKED_SHA}" ]; then
+              echo "PR moved on from ${CHECKED_SHA} to ${head_sha}; leaving it to that push's run"
+              exit 0
+            fi
+            gh api --method POST "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
+              -f commit_id="${CHECKED_SHA}" -f event=APPROVE \
+              -f body="Codeowners reviews satisfied" > /dev/null
+            echo "Approved ${CHECKED_SHA} as ${bot_login}"
+            exit 0
+          fi
+          for review_id in $review_ids; do
+            gh api --method PUT "repos/${REPO}/pulls/${PR_NUMBER}/reviews/${review_id}/dismissals" \
+              -f message="Codeowners reviews no longer satisfied" -f event=DISMISS > /dev/null
+            echo "Dismissed approval ${review_id} from ${bot_login}"
+          done
