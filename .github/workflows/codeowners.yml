@@ -53,7 +53,9 @@ jobs:
           SATISFIED: ${{ fromJSON(steps.codeowners.outputs.data).success }}
           CHECKED_SHA: ${{ steps.head.outputs.sha }}
         run: |
-          bot_login=$(gh api user --jq .login 2>/dev/null || echo "github-actions[bot]")
+          # gh api user fails with 403 in this context; extract login safely or fallback
+          bot_login=$(gh api user --jq '.login // empty' 2>/dev/null)
+          if [ -z "${bot_login}" ]; then bot_login="github-actions[bot]"; fi
           echo "bot_login=${bot_login}  satisfied=${SATISFIED}  checked_sha=${CHECKED_SHA}"
           review_ids=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
             --jq ".[] | select(.state == \"APPROVED\" and .user.login == \"${bot_login}\") | .id")
