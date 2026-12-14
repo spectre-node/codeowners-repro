@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  issues: write
 
 jobs:
   codeowners:
@@ -53,12 +54,17 @@ jobs:
           SATISFIED: ${{ fromJSON(steps.codeowners.outputs.data).success }}
           CHECKED_SHA: ${{ steps.head.outputs.sha }}
         run: |
+          set -x
           # gh api user fails with 403 in this context; extract login safely or fallback
           bot_login=$(gh api user --jq '.login // empty' 2>/dev/null)
           if [ -z "${bot_login}" ]; then bot_login="github-actions[bot]"; fi
           echo "bot_login=${bot_login}  satisfied=${SATISFIED}  checked_sha=${CHECKED_SHA}"
+          # Test basic API access first
+          echo "Testing PR reviews API..."
+          gh api "repos/${REPO}/pulls/${PR_NUMBER}/reviews" --jq '.[] | {id: .id, state: .state, user: .user.login}' || echo "API call failed"
           review_ids=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
             --jq ".[] | select(.state == \"APPROVED\" and .user.login == \"${bot_login}\") | .id")
+          echo "review_ids='${review_ids}'"
           if [ "${SATISFIED}" = "true" ]; then
             if [ -n "${review_ids}" ]; then
               echo "${bot_login} has already approved"     # <-- workers-sdk: no commit_id vs CHECKED_SHA check
