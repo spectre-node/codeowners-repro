@@ -1,4 +1,2 @@
-# Native GitHub CODEOWNERS — exists only for branch protection.
-# The code owner's APPROVED review is the merge gate.
-# All ownership logic for codeowners-plus lives in .codeowners.
+# Native GitHub CODEOWNERS — human codeowner for test (matches workers-sdk pattern)
 * @spectre-node
