@@ -1,0 +1,3 @@
+# Codeowners Plus ownership rules (read from the base ref).
+# Default owner covers everything (mirrors workers-sdk `* @cloudflare/wrangler`).
+* @spectre-node

@@ -1,0 +1,12 @@
+# Codeowners Plus - Advanced Configuration (faithful subset of workers-sdk)
+
+# Don't dismiss stale reviews when new changes are pushed.
+# (workers-sdk sets this true -> checkStale is dead code.)
+disable_smart_dismissal = true
+
+suppress_unowned_warning = true
+
+[enforcement]
+# codeowners-plus does not approve; the workflow's "Sync Approver Review" is the gate.
+approval = false
+fail_check = false
